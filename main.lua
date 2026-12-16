@@ -979,48 +979,44 @@ function NewsReader:closeEndDocumentWidgets()
     end
 end
 
-function NewsReader:showEndOfArticleCover(current, prev_path, next_path)
-    local items = {}
-    if prev_path then
-        table.insert(items, {
-            kind = "action",
-            title = _("Previous article"),
-            callback = function()
-                self:closeEndDocumentWidgets()
-                self:closeScreen()
-                self:openArticle(prev_path)
-            end,
-        })
+function NewsReader:showEndOfArticleDialog(current, prev_path, next_path)
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local function closeDialog()
+        if dialog then UIManager:close(dialog) end
     end
-    if next_path then
-        table.insert(items, {
-            kind = "action",
-            title = _("Next article"),
-            callback = function()
-                self:closeEndDocumentWidgets()
-                self:closeScreen()
-                self:openArticle(next_path)
-            end,
-        })
-    end
-    table.insert(items, {
-        kind = "action",
-        title = _("Back to News Hub"),
-        callback = function() self:backToNewsList() end,
-    })
-    self:closeScreen()
-    local cover = NewsScreen:new{
+    dialog = ButtonDialog:new{
         title = T(_("End of article\n%1"), BD.filename(basename(current))),
-        items = items,
-        view_mode = "list",
-        on_back = function() self:backToNewsList() end,
-        on_home = function() self:backToNewsList() end,
-        on_close = function() self:backToNewsList() end,
-        show_parent = self,
+        buttons = {
+            {
+                {
+                    text = _("Previous article"),
+                    enabled = prev_path ~= nil,
+                    callback = function()
+                        closeDialog()
+                        self:closeEndDocumentWidgets()
+                        self:closeScreen()
+                        self:openArticle(prev_path)
+                    end,
+                },
+                {
+                    text = _("Next article"),
+                    enabled = next_path ~= nil,
+                    callback = function()
+                        closeDialog()
+                        self:closeEndDocumentWidgets()
+                        self:closeScreen()
+                        self:openArticle(next_path)
+                    end,
+                },
+            },
+            { { text = _("Back to News Hub"), callback = function() closeDialog(); self:backToNewsList() end } },
+            { { text = _("Close"), callback = function() closeDialog(); self:backToNewsList() end } },
+        },
     }
-    self.screen_widget = cover
-    UIManager:show(cover)
-    return cover
+    self.eoa_dialog = dialog
+    UIManager:show(dialog)
+    return dialog
 end
 
 function NewsReader:onEndOfBook()
@@ -1031,7 +1027,7 @@ function NewsReader:onEndOfBook()
     local prev_path = self:prevArticlePath(current)
     UIManager:nextTick(function()
         self:closeEndDocumentWidgets()
-        self:showEndOfArticleCover(current, prev_path, next_path)
+        self:showEndOfArticleDialog(current, prev_path, next_path)
         UIManager:nextTick(function()
             self:closeEndDocumentWidgets()
         end)

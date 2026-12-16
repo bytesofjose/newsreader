@@ -5,6 +5,7 @@ local plugin_path = script_dir .. "/../main.lua"
 local tmpbase = "/tmp/newsreader-eoa-test"
 os.execute("rm -rf " .. tmpbase)
 os.execute("mkdir -p " .. tmpbase .. "/src")
+os.execute("mkdir -p " .. tmpbase .. "/solo")
 local srcfiles = {
     { name = "a.epub", mtime = 3000 },
     { name = "b.epub", mtime = 2000 },
@@ -12,10 +13,11 @@ local srcfiles = {
 }
 local file_mtime = {}
 local dir_children = {
-    [tmpbase] = { "src" },
+    [tmpbase] = { "src", "solo" },
     [tmpbase .. "/src"] = { "a.epub", "b.epub", "c.epub" },
+    [tmpbase .. "/solo"] = { "only.epub" },
 }
-local dirset = { [tmpbase] = true, [tmpbase .. "/src"] = true }
+local dirset = { [tmpbase] = true, [tmpbase .. "/src"] = true, [tmpbase .. "/solo"] = true }
 for _, f in ipairs(srcfiles) do
     local p = tmpbase .. "/src/" .. f.name
     local fh = io.open(p, "w")
@@ -23,6 +25,11 @@ for _, f in ipairs(srcfiles) do
     fh:close()
     file_mtime[p] = f.mtime
 end
+local solofile = tmpbase .. "/solo/only.epub"
+local solofh = io.open(solofile, "w")
+solofh:write("x")
+solofh:close()
+file_mtime[solofile] = 500
 
 local function strip_slash(p)
     return (tostring(p):gsub("/+$", ""))
@@ -226,6 +233,7 @@ local function new_instance(file)
     inst.category_map = { by_source = {}, categories = {} }
     inst.nav_stack = {}
     inst.screen_widget = nil
+    inst.eoa_dialog = nil
     inst.ui = { document = { file = file } }
     return inst
 end
@@ -241,14 +249,16 @@ local function contains_widget(w)
     return false
 end
 
-local function find_item(widget, title)
-    for _, it in ipairs((widget and widget.items) or {}) do
-        if it.title == title then return it end
+local function find_button(dialog, text)
+    for _, group in ipairs((dialog and dialog.buttons) or {}) do
+        for _, b in ipairs(group) do
+            if b.text == text then return b end
+        end
     end
     return nil
 end
 
-local function setup_cover(file)
+local function setup_dialog(file)
     UIManager:reset()
     ReaderUIStub.opened = nil
     local inst = new_instance(file)
@@ -280,15 +290,17 @@ local function expect(cond, msg)
     return true
 end
 
-check("AC1 end_document swept, fullscreen cover shown", function()
-    local inst, reader, enddoc = setup_cover(bfile)
+check("AC1 end_document swept, ButtonDialog pane shown", function()
+    local inst, reader, enddoc = setup_dialog(bfile)
     expect(not contains_widget(enddoc), "end_document still on stack")
-    expect(inst.screen_widget ~= nil, "no cover screen_widget")
-    expect(contains_widget(inst.screen_widget), "cover not on stack")
-    local d = inst.screen_widget.dimen
-    expect(d and d.w == 600 and d.h == 800, "cover not fullscreen")
-    expect(find_item(inst.screen_widget, "Back to News Hub") ~= nil, "missing Back to News Hub item")
-    expect(find_item(inst.screen_widget, "News list") == nil, "stale News list item present")
+    expect(inst.eoa_dialog ~= nil, "no eoa_dialog")
+    expect(contains_widget(inst.eoa_dialog), "dialog not on stack")
+    expect(inst.eoa_dialog.title ~= nil and inst.eoa_dialog.title:match("End of article") ~= nil, "dialog title mismatch")
+    expect(find_button(inst.eoa_dialog, "Back to News Hub") ~= nil, "missing Back to News Hub button")
+    expect(find_button(inst.eoa_dialog, "News list") == nil, "stale News list button present")
+    expect(find_button(inst.eoa_dialog, "Previous article") ~= nil, "missing Previous article button")
+    expect(find_button(inst.eoa_dialog, "Next article") ~= nil, "missing Next article button")
+    expect(find_button(inst.eoa_dialog, "Close") ~= nil, "missing Close button")
     return true
 end)
 
@@ -308,11 +320,22 @@ check("AC1b late-arriving end_document swept", function()
     return true
 end)
 
+check("AC1c single article disables Previous and Next", function()
+    local inst = setup_dialog(solofile)
+    local prevb = find_button(inst.eoa_dialog, "Previous article")
+    local nextb = find_button(inst.eoa_dialog, "Next article")
+    expect(prevb ~= nil, "missing Previous article button")
+    expect(nextb ~= nil, "missing Next article button")
+    expect(prevb.enabled == false, "Previous not disabled for single article")
+    expect(nextb.enabled == false, "Next not disabled for single article")
+    return true
+end)
+
 check("AC2 Next article opens next", function()
-    local inst, reader, enddoc = setup_cover(bfile)
-    local item = find_item(inst.screen_widget, "Next article")
-    expect(item ~= nil, "missing Next article item")
-    item.callback()
+    local inst, reader, enddoc = setup_dialog(bfile)
+    local btn = find_button(inst.eoa_dialog, "Next article")
+    expect(btn ~= nil, "missing Next article button")
+    btn.callback()
     UIManager:flush()
     expect(ReaderUIStub.opened == cfile, "showReader opened " .. tostring(ReaderUIStub.opened))
     expect(not contains_widget(enddoc), "end_document still on stack")
@@ -320,11 +343,11 @@ check("AC2 Next article opens next", function()
     return true
 end)
 
-check("AC2b Previous article item and wrap", function()
-    local inst, reader, enddoc = setup_cover(bfile)
-    local item = find_item(inst.screen_widget, "Previous article")
-    expect(item ~= nil, "missing Previous article item")
-    item.callback()
+check("AC2b Previous article opens previous and wraps", function()
+    local inst, reader, enddoc = setup_dialog(bfile)
+    local btn = find_button(inst.eoa_dialog, "Previous article")
+    expect(btn ~= nil, "missing Previous article button")
+    btn.callback()
     UIManager:flush()
     expect(ReaderUIStub.opened == afile, "showReader opened " .. tostring(ReaderUIStub.opened))
     local wrapped = inst:prevArticlePath(afile)
@@ -333,29 +356,30 @@ check("AC2b Previous article item and wrap", function()
 end)
 
 check("AC2 Back to News Hub lands on list, no exit", function()
-    local inst, reader, enddoc = setup_cover(bfile)
-    local cover = inst.screen_widget
-    local item = find_item(cover, "Back to News Hub")
-    expect(item ~= nil, "missing Back to News Hub item")
-    item.callback()
+    local inst, reader, enddoc = setup_dialog(bfile)
+    local dialog = inst.eoa_dialog
+    local btn = find_button(dialog, "Back to News Hub")
+    expect(btn ~= nil, "missing Back to News Hub button")
+    btn.callback()
     UIManager:flush()
     expect(not UIManager.exited, "app exited (empty stack)")
-    expect(contains_widget(inst.screen_widget), "list screen not on stack")
-    expect(inst.screen_widget ~= cover, "still on cover")
+    expect(not contains_widget(dialog), "dialog still on stack")
+    expect(inst.screen_widget ~= nil and contains_widget(inst.screen_widget), "list screen not on stack")
     expect(not contains_widget(reader), "reader still on stack")
     expect(not contains_widget(enddoc), "end_document still on stack")
     return true
 end)
 
-check("AC3 cover on_back lands on list, no exit", function()
-    local inst, reader, enddoc = setup_cover(bfile)
-    local cover = inst.screen_widget
-    expect(cover.on_back ~= nil, "cover on_back nil")
-    cover.on_back()
+check("AC3 Close button lands on list, no exit", function()
+    local inst, reader, enddoc = setup_dialog(bfile)
+    local dialog = inst.eoa_dialog
+    local btn = find_button(dialog, "Close")
+    expect(btn ~= nil, "missing Close button")
+    btn.callback()
     UIManager:flush()
     expect(not UIManager.exited, "app exited (empty stack)")
-    expect(contains_widget(inst.screen_widget), "list screen not on stack")
-    expect(inst.screen_widget ~= cover, "still on cover")
+    expect(not contains_widget(dialog), "dialog still on stack")
+    expect(inst.screen_widget ~= nil and contains_widget(inst.screen_widget), "list screen not on stack")
     expect(not contains_widget(reader), "reader still on stack")
     return true
 end)
@@ -369,7 +393,7 @@ check("regression non-news epub untouched", function()
     local ret = inst:onEndOfBook()
     UIManager:flush()
     expect(ret == nil, "expected nil return, got " .. tostring(ret))
-    expect(inst.screen_widget == nil, "screen shown for non-news file")
+    expect(inst.eoa_dialog == nil, "dialog shown for non-news file")
     expect(contains_widget(reader), "stack changed")
     return true
 end)
