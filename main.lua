@@ -584,7 +584,7 @@ end
 
 function NewsReader:addToMainMenu(menu_items)
     menu_items.newsreader = {
-        text = _("News reader"),
+        text = _("AlfaFeed"),
         sorting_hint = "tools",
         callback = function() self:open() end,
     }
@@ -764,7 +764,7 @@ function NewsReader:syncNow()
             local ok, NewsHub = pcall(dofile, path)
             if not ok or type(NewsHub) ~= "table" then
                 UIManager:show(InfoMessage:new{
-                    text = T(_("News Hub sync unavailable: %1"), tostring(NewsHub)),
+                    text = T(_("AlfaFeed sync unavailable: %1"), tostring(NewsHub)),
                     timeout = 3,
                 })
                 return
@@ -1013,7 +1013,7 @@ function NewsReader:showEndOfArticleDialog(current, prev_path, next_path)
                     end,
                 },
             },
-            { { text = _("⌂ Back to News Hub"), callback = function() closeDialog(); self:backToNewsList() end } },
+            { { text = _("⌂ Back to AlfaFeed"), callback = function() closeDialog(); self:backToNewsList() end } },
             { { text = _("× Close"), callback = function() closeDialog(); self:backToNewsList() end } },
         },
     }
