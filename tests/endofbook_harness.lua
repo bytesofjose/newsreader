@@ -311,7 +311,7 @@ check("AC1 finish screens swept, pane shown synchronously as zen_end_book", func
     expect(not contains_widget(zen), "zen_end_book still on stack")
     expect(contains_widget(dialog), "own dialog swept by second sweep")
     expect(inst.eoa_dialog.title ~= nil and inst.eoa_dialog.title:match("End of article") ~= nil, "dialog title mismatch")
-    expect(find_button(inst.eoa_dialog, "⌂ Back to News Hub") ~= nil, "missing Back to News Hub button")
+    expect(find_button(inst.eoa_dialog, "⌂ Back to AlfaFeed") ~= nil, "missing Back to AlfaFeed button")
     expect(find_button(inst.eoa_dialog, "News list") == nil, "stale News list button present")
     expect(find_button(inst.eoa_dialog, "‹ Previous article") ~= nil, "missing Previous article button")
     expect(find_button(inst.eoa_dialog, "› Next article") ~= nil, "missing Next article button")
@@ -373,11 +373,11 @@ check("AC2b Previous article opens previous and wraps", function()
     return true
 end)
 
-check("AC2 Back to News Hub lands on list, no exit", function()
+check("AC2 Back to AlfaFeed lands on list, no exit", function()
     local inst, reader, enddoc = setup_dialog(bfile)
     local dialog = inst.eoa_dialog
-    local btn = find_button(dialog, "⌂ Back to News Hub")
-    expect(btn ~= nil, "missing Back to News Hub button")
+    local btn = find_button(dialog, "⌂ Back to AlfaFeed")
+    expect(btn ~= nil, "missing Back to AlfaFeed button")
     btn.callback()
     UIManager:flush()
     expect(not UIManager.exited, "app exited (empty stack)")
@@ -399,6 +399,25 @@ check("AC3 Close button lands on list, no exit", function()
     expect(not contains_widget(dialog), "dialog still on stack")
     expect(inst.screen_widget ~= nil and contains_widget(inst.screen_widget), "list screen not on stack")
     expect(not contains_widget(reader), "reader still on stack")
+    return true
+end)
+
+check("rename menu entry and fullname are AlfaFeed, entry opens list", function()
+    UIManager:reset()
+    ReaderUIStub.opened = nil
+    local inst = new_instance(bfile)
+    local reader = { name = "readerui" }
+    ReaderUIStub.instance = reader
+    UIManager:show(reader)
+    local items = {}
+    inst:addToMainMenu(items)
+    expect(items.newsreader ~= nil, "no newsreader menu entry")
+    expect(items.newsreader.text == "AlfaFeed", "menu text is " .. tostring(items.newsreader.text))
+    local meta = dofile(script_dir .. "/../_meta.lua")
+    expect(meta.fullname == "AlfaFeed", "fullname is " .. tostring(meta.fullname))
+    items.newsreader.callback()
+    UIManager:flush()
+    expect(inst.screen_widget ~= nil and contains_widget(inst.screen_widget), "entry did not open list")
     return true
 end)
 
