@@ -993,7 +993,7 @@ function NewsReader:showEndOfArticleDialog(current, prev_path, next_path)
         buttons = {
             {
                 {
-                    text = _("‹ Previous article"),
+                    text = _("Previous article"),
                     enabled = prev_path ~= nil,
                     callback = function()
                         closeDialog()
@@ -1003,7 +1003,7 @@ function NewsReader:showEndOfArticleDialog(current, prev_path, next_path)
                     end,
                 },
                 {
-                    text = _("› Next article"),
+                    text = _("Next article"),
                     enabled = next_path ~= nil,
                     callback = function()
                         closeDialog()
@@ -1013,8 +1013,8 @@ function NewsReader:showEndOfArticleDialog(current, prev_path, next_path)
                     end,
                 },
             },
-            { { text = _("⌂ Back to AlfaFeed"), callback = function() closeDialog(); self:backToNewsList() end } },
-            { { text = _("× Close"), callback = function() closeDialog(); self:backToNewsList() end } },
+            { { text = _("Back to AlfaFeed"), callback = function() closeDialog(); self:backToNewsList() end } },
+            { { text = _("Close"), callback = function() closeDialog(); self:backToNewsList() end } },
         },
     }
     self.eoa_dialog = dialog
