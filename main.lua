@@ -940,17 +940,87 @@ function NewsReader:nextArticlePath(current)
     return nil
 end
 
+function NewsReader:prevArticlePath(current)
+    local dir = dirname(current) .. "/"
+    local source = basename(dir:gsub("/+$", ""))
+    local items = self:collectArticles(dir, source)
+    for idx_, it in ipairs(items) do
+        if it.path == current then
+            local prv = items[idx_ - 1] or items[#items]
+            if prv and prv.path ~= current then return prv.path end
+            return nil
+        end
+    end
+    return nil
+end
+
 function NewsReader:backToNewsList()
+    self:closeEndDocumentWidgets()
+    self:open()
     local ReaderUI = require("apps/reader/readerui")
     local reader = ReaderUI.instance
     if reader then UIManager:close(reader) end
-    UIManager:scheduleIn(1, function()
-        local FileManager = require("apps/filemanager/filemanager")
-        if FileManager.instance then
-            self.screen_widget = nil
-            self:open()
+end
+
+function NewsReader:closeEndDocumentWidgets()
+    local stack = UIManager._window_stack
+    if type(stack) == "table" then
+        for idx_ = #stack, 1, -1 do
+            local entry = stack[idx_]
+            local widget = entry and (entry.widget or entry)
+            if widget and widget.name == "end_document" then UIManager:close(widget) end
         end
-    end)
+        return
+    end
+    for _ = 1, 5 do
+        local top = UIManager:getTopmostVisibleWidget()
+        if not top or top.name ~= "end_document" then break end
+        UIManager:close(top)
+    end
+end
+
+function NewsReader:showEndOfArticleCover(current, prev_path, next_path)
+    local items = {}
+    if prev_path then
+        table.insert(items, {
+            kind = "action",
+            title = _("Previous article"),
+            callback = function()
+                self:closeEndDocumentWidgets()
+                self:closeScreen()
+                self:openArticle(prev_path)
+            end,
+        })
+    end
+    if next_path then
+        table.insert(items, {
+            kind = "action",
+            title = _("Next article"),
+            callback = function()
+                self:closeEndDocumentWidgets()
+                self:closeScreen()
+                self:openArticle(next_path)
+            end,
+        })
+    end
+    table.insert(items, {
+        kind = "action",
+        title = _("Back to News Hub"),
+        callback = function() self:backToNewsList() end,
+    })
+    self:closeScreen()
+    local cover = NewsScreen:new{
+        title = T(_("End of article\n%1"), BD.filename(basename(current))),
+        items = items,
+        view_mode = "list",
+        on_back = function() self:backToNewsList() end,
+        on_home = function() self:backToNewsList() end,
+        on_close = function() self:backToNewsList() end,
+        show_parent = self,
+    }
+    self.screen_widget = cover
+    UIManager:show(cover)
+    return cover
 end
 
 function NewsReader:onEndOfBook()
@@ -958,22 +1028,13 @@ function NewsReader:onEndOfBook()
     if not document or not self:isNewsEpub(document.file) then return end
     local current = document.file
     local next_path = self:nextArticlePath(current)
+    local prev_path = self:prevArticlePath(current)
     UIManager:nextTick(function()
-        local top = UIManager:getTopmostVisibleWidget()
-        if top and top.name == "end_document" then UIManager:close(top) end
-        local ButtonDialog = require("ui/widget/buttondialog")
-        local dialog
-        dialog = ButtonDialog:new{
-            title = T(_("End of article\n%1"), BD.filename(basename(current))),
-            buttons = {
-                {
-                    { text = _("Next article"), enabled = next_path ~= nil, callback = function() UIManager:close(dialog); if next_path then self:openArticle(next_path) end end },
-                    { text = _("News list"), callback = function() UIManager:close(dialog); self:backToNewsList() end },
-                },
-                { { text = _("Close"), callback = function() UIManager:close(dialog) end } },
-            },
-        }
-        UIManager:show(dialog)
+        self:closeEndDocumentWidgets()
+        self:showEndOfArticleCover(current, prev_path, next_path)
+        UIManager:nextTick(function()
+            self:closeEndDocumentWidgets()
+        end)
     end)
     return true
 end

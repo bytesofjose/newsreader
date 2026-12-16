@@ -161,6 +161,11 @@ local generic_names = {
 for _, name in ipairs(generic_names) do
     package.preload[name] = function() return widget_module() end
 end
+package.preload["util"] = function()
+    local m = widget_module()
+    m.getSafeFilename = function(s) return s end
+    return m
+end
 package.preload["ui/uimanager"] = function() return UIManager end
 package.preload["libs/libkoreader-lfs"] = function() return lfs_stub end
 package.preload["apps/reader/readerui"] = function() return ReaderUIStub end
@@ -182,7 +187,7 @@ package.preload["ffi/blitbuffer"] = function()
     return { COLOR_WHITE = 0, COLOR_DARK_GRAY = 1 }
 end
 package.preload["ui/font"] = function()
-    return { getFace = function() return {} end }
+    return { getFace = function(_, _, size) return { size = size or 12 } end }
 end
 package.preload["ui/geometry"] = function()
     return { new = function(_, t) return t end }
@@ -191,7 +196,8 @@ package.preload["ui/size"] = function()
     return {
         padding = { large = 12, small = 6 },
         item = { height_large = 44, height_default = 30 },
-        line = { medium = 2 },
+        line = { medium = 2, thin = 1 },
+        span = { vertical_large = 10 },
     }
 end
 package.preload["datastorage"] = function()
