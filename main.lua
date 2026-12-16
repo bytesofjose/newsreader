@@ -968,13 +968,15 @@ function NewsReader:closeEndDocumentWidgets()
         for idx_ = #stack, 1, -1 do
             local entry = stack[idx_]
             local widget = entry and (entry.widget or entry)
-            if widget and widget.name == "end_document" then UIManager:close(widget) end
+            local is_finish = widget and (widget.name == "end_document" or widget.name == "zen_end_book")
+            if is_finish and widget ~= self.eoa_dialog then UIManager:close(widget) end
         end
         return
     end
     for _ = 1, 5 do
         local top = UIManager:getTopmostVisibleWidget()
-        if not top or top.name ~= "end_document" then break end
+        local is_finish = top and (top.name == "end_document" or top.name == "zen_end_book")
+        if not is_finish or top == self.eoa_dialog then break end
         UIManager:close(top)
     end
 end
@@ -986,6 +988,7 @@ function NewsReader:showEndOfArticleDialog(current, prev_path, next_path)
         if dialog then UIManager:close(dialog) end
     end
     dialog = ButtonDialog:new{
+        name = "zen_end_book",
         title = T(_("End of article\n%1"), BD.filename(basename(current))),
         buttons = {
             {
@@ -1025,12 +1028,10 @@ function NewsReader:onEndOfBook()
     local current = document.file
     local next_path = self:nextArticlePath(current)
     local prev_path = self:prevArticlePath(current)
+    self:closeEndDocumentWidgets()
+    self:showEndOfArticleDialog(current, prev_path, next_path)
     UIManager:nextTick(function()
         self:closeEndDocumentWidgets()
-        self:showEndOfArticleDialog(current, prev_path, next_path)
-        UIManager:nextTick(function()
-            self:closeEndDocumentWidgets()
-        end)
     end)
     return true
 end

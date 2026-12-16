@@ -290,11 +290,26 @@ local function expect(cond, msg)
     return true
 end
 
-check("AC1 end_document swept, ButtonDialog pane shown", function()
-    local inst, reader, enddoc = setup_dialog(bfile)
+check("AC1 finish screens swept, pane shown synchronously as zen_end_book", function()
+    UIManager:reset()
+    ReaderUIStub.opened = nil
+    local inst = new_instance(bfile)
+    local reader = { name = "readerui" }
+    local enddoc = { name = "end_document" }
+    local zen = { name = "zen_end_book" }
+    ReaderUIStub.instance = reader
+    UIManager:show(reader)
+    UIManager:show(enddoc)
+    UIManager:show(zen)
+    inst:onEndOfBook()
+    local dialog = inst.eoa_dialog
+    expect(dialog ~= nil, "no eoa_dialog (synchronous show)")
+    expect(UIManager:getTopmostVisibleWidget() == dialog, "dialog not topmost synchronously")
+    expect(dialog.name == "zen_end_book", "dialog name is " .. tostring(dialog.name))
+    UIManager:flush()
     expect(not contains_widget(enddoc), "end_document still on stack")
-    expect(inst.eoa_dialog ~= nil, "no eoa_dialog")
-    expect(contains_widget(inst.eoa_dialog), "dialog not on stack")
+    expect(not contains_widget(zen), "zen_end_book still on stack")
+    expect(contains_widget(dialog), "own dialog swept by second sweep")
     expect(inst.eoa_dialog.title ~= nil and inst.eoa_dialog.title:match("End of article") ~= nil, "dialog title mismatch")
     expect(find_button(inst.eoa_dialog, "Back to News Hub") ~= nil, "missing Back to News Hub button")
     expect(find_button(inst.eoa_dialog, "News list") == nil, "stale News list button present")
@@ -304,7 +319,7 @@ check("AC1 end_document swept, ButtonDialog pane shown", function()
     return true
 end)
 
-check("AC1b late-arriving end_document swept", function()
+check("AC1b late-arriving finish screens swept, own dialog survives", function()
     UIManager:reset()
     ReaderUIStub.opened = nil
     local inst = new_instance(bfile)
@@ -312,11 +327,14 @@ check("AC1b late-arriving end_document swept", function()
     ReaderUIStub.instance = reader
     UIManager:show(reader)
     inst:onEndOfBook()
-    UIManager:step()
-    local late = { name = "end_document" }
-    UIManager:show(late)
+    local late_zen = { name = "zen_end_book" }
+    local late_doc = { name = "end_document" }
+    UIManager:show(late_zen)
+    UIManager:show(late_doc)
     UIManager:flush()
-    expect(not contains_widget(late), "late end_document still on stack")
+    expect(not contains_widget(late_zen), "late zen_end_book still on stack")
+    expect(not contains_widget(late_doc), "late end_document still on stack")
+    expect(inst.eoa_dialog ~= nil and contains_widget(inst.eoa_dialog), "own dialog gone")
     return true
 end)
 
